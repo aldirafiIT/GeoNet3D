@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GeoNet 3D: Interaktif Jaring-jaring Bangun Ruang</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="min-h-screen">
+<div id="fx" class="fixed inset-0 overflow-hidden pointer-events-none z-50"></div>
+<header class="px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+  <h1 class="text-base sm:text-xl font-bold text-sky-300"><i class="fa-solid fa-cube mr-2"></i>GeoNet 3D: Interaktif Jaring-jaring Bangun Ruang</h1>
+  <div class="flex gap-2">
+    <button id="tabMateri" class="px-3 py-1.5 rounded-lg text-sm font-semibold bg-slate-800 text-slate-200"><i class="fa-solid fa-book-open mr-1"></i>Materi</button>
+    <button id="tabSim" class="px-3 py-1.5 rounded-lg text-sm font-semibold bg-sky-500 text-slate-900"><i class="fa-solid fa-shapes mr-1"></i>Visualisasi</button>
+    <button id="tabQuiz" class="px-3 py-1.5 rounded-lg text-sm font-semibold bg-slate-800 text-slate-200"><i class="fa-solid fa-gamepad mr-1"></i>Kuis</button>
+  </div>
+  <button id="musicToggle" onclick="toggleBGM()" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-slate-200 flex items-center gap-1.5 hover:bg-slate-700 transition disabled:opacity-40 disabled:cursor-not-allowed">
+    <i id="music-icon" class="fa-solid fa-volume-xmark text-rose-400"></i>
+    <span id="music-text">Musik: Mati</span>
+  </button>
+</header>
+
+<main class="grid lg:grid-cols-3 gap-4 p-4 max-w-7xl mx-auto">
+  <section id="viewSec" class="lg:col-span-2 rounded-2xl overflow-hidden border border-slate-800 relative">
+    <div id="view" class="w-full" style="height:62vh;min-height:360px;"></div>
+    <div class="absolute top-2 left-3 text-xs text-slate-400 pointer-events-none"><i class="fa-solid fa-hand-pointer mr-1"></i>Seret untuk memutar • Scroll untuk zoom</div>
+  </section>
+
+  <aside id="side" class="space-y-4">
+    <!-- PANEL SIMULASI -->
+    <div id="panelSim" class="space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="text-sm text-slate-400 mb-2">Pilih bangun ruang</div>
+        <div id="shapeBtns" class="grid grid-cols-2 gap-2"></div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="flex justify-between text-sm mb-1"><span class="text-slate-400">Pelipatan</span><span id="pct" class="num font-bold text-sky-300">0%</span></div>
+        <input id="slider" type="range" min="0" max="100" value="0" class="w-full">
+        <div class="flex justify-between text-xs text-slate-500"><span>Datar</span><span>Padat</span></div>
+        <button id="playBtn" class="mt-3 w-full py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-900 font-bold"><i class="fa-solid fa-play mr-2"></i>Simulasi Lipat</button>
+      </div>
+    </div>
+
+    <!-- PANEL MATERI (isinya dibuat oleh js/materi.js) -->
+    <div id="panelMateri" class="hidden grid md:grid-cols-2 gap-4"></div>
+
+    <!-- PANEL KUIS -->
+    <div id="panelQuiz" class="hidden mx-auto w-full max-w-3xl">
+      <div id="quizStatus" class="hidden mb-3 rounded-2xl bg-slate-900 border border-slate-800 p-3">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="w-9 h-9 shrink-0 rounded-full bg-amber-500 text-slate-900 flex items-center justify-center"><i class="fa-solid fa-person-hiking"></i></div>
+            <div class="min-w-0"><div id="whoName" class="font-bold truncate"></div><div id="whoClass" class="text-xs text-slate-400"></div></div>
+          </div>
+          <div class="flex items-center gap-2 text-sm">
+            <span class="bg-slate-800 rounded-lg px-2 py-1 whitespace-nowrap"><i class="fa-solid fa-map-location-dot text-sky-300 mr-1"></i>Pos <span id="qNow" class="num font-bold">1</span>/10</span>
+            <span id="leaveBadge" class="hidden bg-rose-600/30 border border-rose-500 text-rose-200 rounded-lg px-2 py-1 text-xs whitespace-nowrap"><i class="fa-solid fa-triangle-exclamation mr-1"></i><span id="leaveNum" class="num">0</span>×</span>
+          </div>
+        </div>
+      </div>
+      <div id="quizBody" class="rounded-2xl bg-slate-900 border border-slate-800 p-3 sm:p-5"></div>
+      <div id="warn" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-50 max-w-sm w-[92%] rounded-xl bg-rose-600 text-white text-sm font-semibold px-4 py-3 shadow-lg text-center"></div>
+    </div>
+  </aside>
+</main>
+
+<!-- URUTAN PENTING: file di bawah saling bergantung, jangan diubah urutannya -->
+<script src="js/utils.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/viewer-scene.js"></script>
+<script src="js/viewer-shapes.js"></script>
+<script src="js/viewer-controls.js"></script>
+<script src="js/tabs.js"></script>
+<script src="js/materi.js"></script>
+<script src="js/quiz-data.js"></script>
+<script src="js/quiz.js"></script>
+<script src="js/main.js"></script>
+<!-- Musik Latar Utama (Menu / Materi / Simulasi) -->
+<audio id="mainBgm" loop>
+    <source src="js/asset/bgmFF.mpeg" type="audio/mpeg">
+</audio>
+
+<!-- Musik Kuis (Pou) -->
+<audio id="quizBgm" loop>
+    <source src="js/asset/bgmPou.mpeg" type="audio/mpeg">
+</audio>
+</body>
+</html>

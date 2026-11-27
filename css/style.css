@@ -1,0 +1,19 @@
+/* style.css — gaya tambahan (selain Tailwind). Font angka 'equation' ada di .num/.eq,
+   animasi game (pop, shake, rollspin, fall, floatup) juga di sini. */
+body {
+  background: linear-gradient(135deg, #172b45 0%, #1d3553 50%, #203b50 100%);
+  color:#e2e8f0;
+  font-family:system-ui,sans-serif;
+}
+input[type=range]{ accent-color:#38bdf8; }
+.opt:disabled{ cursor:default; }
+.num, .eq { font-family:'STIX Two Text','Cambria Math','Cambria','Times New Roman',serif; font-variant-numeric:lining-nums tabular-nums; font-size:1.1em; letter-spacing:.01em; }
+.eq { font-size:1.05em; }
+@keyframes pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.06)}100%{transform:scale(1);opacity:1}}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+.pop{animation:pop .35s ease-out}.shake{animation:shake .3s}
+@keyframes rollspin{to{transform:rotate(360deg) scale(1.1)}}
+.rolling{animation:rollspin .25s linear infinite}
+.noselect{user-select:none;-webkit-user-select:none}
+@keyframes fall{to{transform:translateY(108vh) rotate(720deg)}}
+@keyframes floatup{0%{opacity:0;transform:translate(-50%,10px) scale(.8)}20%{opacity:1}100%{opacity:0;transform:translate(-50%,-70px) scale(1.25)}}
