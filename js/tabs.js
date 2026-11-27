@@ -13,6 +13,6 @@ function showTab(name) {
   document.getElementById('viewSec').classList.toggle('hidden', name !== 'sim');
   document.getElementById('side').classList.toggle('lg:col-span-3', name !== 'sim');
   if (name !== 'sim') setPlaying(false);
-  if (name === 'quiz' && !phase) showIdentity();
+  if (name === 'quiz' && !phase) showRoleSelection();
 }
 Object.entries(TABS).forEach(([k, [b]]) => { document.getElementById(b).onclick = () => showTab(k); });

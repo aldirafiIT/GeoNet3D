@@ -14,6 +14,7 @@ const PTS = Array.from({ length: TOTAL + 1 }, (_, i) => [5 + i * (90 / TOTAL), 6
 let phase = '', quizLock = false, deck = [], ans = [], idx = 0, selected = -1, locked = false, startTs = 0, leaveCount = 0, away = false;
 let timer = null, timeLeft = 0, timeMax = 30, lastTs = 0, qStart = 0;
 let player = { nama: '', kelas: '' };
+let recapPoller = null, teacherPassword = '';
 
 /* suara & efek (netral: tidak membocorkan benar/salah) */
 function snd(kind) {
@@ -109,11 +110,12 @@ function startTimer(sec) {
   }, 100);
 }
 
-/* ---------- layar identitas ---------- */
-function showIdentity() {
-  stopTimer(); phase = 'ident'; setLock(false);
+/* ---------- pilihan peran, identitas, & rekap guru ---------- */
+function showRoleSelection() {
+  stopTimer(); phase = 'role'; setLock(false);
+  clearInterval(recapPoller); recapPoller = null; teacherPassword = '';
   $('quizStatus').classList.add('hidden');
-  $('quizBody').innerHTML = `<div class="pop max-w-sm mx-auto">
+  $('quizBody').innerHTML = `<div class="pop max-w-xl mx-auto">
     <div class="text-center mb-4">
       <div class="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-emerald-500 to-amber-400 flex items-center justify-center text-3xl text-white shadow-lg"><i class="fa-solid fa-person-hiking"></i></div>
       <div class="text-xl font-extrabold mt-2">Petualangan Jelajah 3D</div>
@@ -126,20 +128,179 @@ function showIdentity() {
         <div><i class="fa-solid fa-triangle-exclamation text-rose-300 w-4 mr-1"></i>Meninggalkan halaman kuis akan dicatat.</div>
       </div>
     </div>
-    <div class="text-center text-sm font-semibold mb-2"><i class="fa-solid fa-id-card mr-1 text-sky-300"></i>Isi identitas sebelum bermain</div>
+    <div class="text-center text-sm font-semibold mb-3">Masuk sebagai</div>
+    <div class="grid grid-cols-2 gap-3">
+      <button id="chooseStudent" class="py-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-900 font-extrabold"><i class="fa-solid fa-user-graduate mr-2"></i>Siswa</button>
+      <button id="chooseTeacher" class="py-4 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-extrabold"><i class="fa-solid fa-chalkboard-user mr-2"></i>Guru</button>
+    </div>
+  </div>`;
+  $('chooseStudent').onclick = showIdentity;
+  $('chooseTeacher').onclick = showTeacherLogin;
+}
+
+function showIdentity() {
+  stopTimer(); phase = 'ident'; setLock(false);
+  $('quizStatus').classList.add('hidden');
+  $('quizBody').innerHTML = `<div class="pop max-w-sm mx-auto">
+    <div class="text-center mb-4">
+      <div class="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-emerald-500 to-amber-400 flex items-center justify-center text-3xl text-white shadow-lg"><i class="fa-solid fa-person-hiking"></i></div>
+      <div class="text-xl font-extrabold mt-2">Petualangan Jelajah 3D</div>
+      <div class="text-xs text-slate-400">Isi identitas sebelum bermain</div>
+    </div>
     <label class="text-sm text-slate-300" for="nm">Nama</label>
     <input id="nm" maxlength="40" value="${esc(player.nama)}" placeholder="Nama lengkap" class="w-full mb-2 px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 focus:outline-none focus:border-sky-400">
     <label class="text-sm text-slate-300" for="kl">Kelas</label>
     <input id="kl" maxlength="12" value="${esc(player.kelas)}" placeholder="Contoh: VIII A" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 focus:outline-none focus:border-sky-400">
     <div id="err" class="text-rose-400 text-sm mt-2 min-h-5"></div>
-    <button id="go" class="mt-1 w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-amber-400 hover:opacity-90 text-slate-900 font-extrabold"><i class="fa-solid fa-play mr-1"></i>Mulai Petualangan</button></div>`;
+    <button id="go" class="mt-1 w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-amber-400 hover:opacity-90 text-slate-900 font-extrabold"><i class="fa-solid fa-play mr-1"></i>Mulai Petualangan</button>
+    <button id="backRoles" class="mt-2 w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold"><i class="fa-solid fa-arrow-left mr-1"></i>Kembali</button></div>`;
   const go = () => {
     const nama = $('nm').value.trim(), kelas = $('kl').value.trim();
     if (!nama || !kelas) { $('err').textContent = 'Nama dan kelas wajib diisi.'; return; }
     player = { nama, kelas }; startQuiz();
   };
   $('go').onclick = go;
+  $('backRoles').onclick = showRoleSelection;
   ['nm', 'kl'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') go(); }));
+}
+
+function showTeacherLogin() {
+  stopTimer(); phase = 'teacherLogin'; setLock(false);
+  clearInterval(recapPoller); recapPoller = null;
+  $('quizStatus').classList.add('hidden');
+  $('quizBody').innerHTML = `<div class="pop max-w-sm mx-auto">
+    <div class="text-center mb-4">
+      <div class="w-16 h-16 mx-auto rounded-2xl bg-violet-600 flex items-center justify-center text-3xl text-white shadow-lg"><i class="fa-solid fa-chalkboard-user"></i></div>
+      <div class="text-xl font-extrabold mt-2">Masuk sebagai Guru</div>
+    </div>
+    <label class="text-sm text-slate-300" for="teacherPassword">Password guru</label>
+    <input id="teacherPassword" type="password" autocomplete="current-password" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 focus:outline-none focus:border-violet-400">
+    <div id="teacherError" class="text-rose-400 text-sm mt-2 min-h-5" role="alert"></div>
+    <button id="openResults" class="mt-1 w-full py-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-extrabold"><i class="fa-solid fa-table-list mr-1"></i>Buka Rekap</button>
+    <button id="backRoles" class="mt-2 w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold"><i class="fa-solid fa-arrow-left mr-1"></i>Kembali</button>
+  </div>`;
+  const login = async () => {
+    const button = $('openResults');
+    button.disabled = true;
+    $('teacherError').textContent = '';
+    try {
+      const password = $('teacherPassword').value;
+      const results = await requestQuizBackend({ action: 'list', password });
+      showQuizResults(password, results);
+    } catch (error) {
+      $('teacherError').textContent = error.status === 401
+        ? 'Password guru salah. Silakan coba lagi.'
+        : 'Rekap belum dapat dibuka: ' + error.message;
+    } finally {
+      if ($('openResults')) button.disabled = false;
+    }
+  };
+  $('openResults').onclick = login;
+  $('teacherPassword').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
+  $('backRoles').onclick = showRoleSelection;
+}
+
+async function requestQuizBackend(payload) {
+  const response = await fetch('/.netlify/functions/quiz-results', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  let data;
+  try {
+    data = await response.json();
+  } catch (error) {
+    throw new Error('Respons server tidak valid.');
+  }
+  if (!response.ok) {
+    const requestError = new Error(data.error || 'Permintaan gagal.');
+    requestError.status = response.status;
+    throw requestError;
+  }
+  return data;
+}
+
+async function saveQuizResult(result) {
+  let localSaveError = '';
+  try {
+    const raw = localStorage.getItem('geonet3dQuizResults');
+    const localResults = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(localResults)) throw new Error('Format data lokal tidak valid.');
+    localResults.push({ ...result, tanggal: new Date().toLocaleDateString('id-ID') });
+    localStorage.setItem('geonet3dQuizResults', JSON.stringify(localResults));
+  } catch (error) {
+    localSaveError = error.message;
+  }
+
+  try {
+    await requestQuizBackend({ action: 'submit', result });
+    return localSaveError ? 'Hasil tersimpan online, tetapi cadangan lokal gagal: ' + localSaveError : '';
+  } catch (error) {
+    return localSaveError
+      ? 'Hasil tidak tersimpan online maupun lokal: ' + error.message + ' ' + localSaveError
+      : 'Hasil belum tersimpan online; hanya tersimpan di perangkat ini: ' + error.message;
+  }
+}
+
+function renderQuizResults(results, loadError) {
+  const average = results.length
+    ? Math.round(results.reduce((sum, item) => sum + Number(item.nilai || 0), 0) / results.length)
+    : 0;
+  const rows = results.map((item, index) => {
+    const seconds = Number(item.waktu) || 0;
+    const waktu = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    const date = item.tanggal ? new Date(item.tanggal).toLocaleDateString('id-ID') : '';
+    return `<tr class="border-t border-slate-700">
+      <td class="px-3 py-2">${index + 1}</td><td class="px-3 py-2">${esc(item.nama || '')}</td>
+      <td class="px-3 py-2">${esc(item.kelas || '')}</td><td class="px-3 py-2">${Number(item.nilai) || 0}</td>
+      <td class="px-3 py-2">${Number(item.benar) || 0}</td><td class="px-3 py-2">${waktu}</td>
+      <td class="px-3 py-2 whitespace-nowrap">${esc(date)}</td></tr>`;
+  }).join('');
+  $('quizBody').innerHTML = `<div class="pop">
+    <div class="flex items-start justify-between gap-3 mb-4">
+      <div><div class="text-xl font-extrabold">Rekap Hasil Kuis</div><div class="text-xs text-slate-400 mt-1">Data tersimpan online; rekap diperbarui otomatis setiap 5 detik.</div></div>
+      <button id="leaveResults" class="shrink-0 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold"><i class="fa-solid fa-arrow-right-from-bracket mr-1"></i>Keluar</button>
+    </div>
+    <div class="grid sm:grid-cols-2 gap-3 mb-4">
+      <div class="rounded-xl bg-slate-800 border border-slate-700 p-4"><div class="text-sm text-slate-400">Jumlah pengerjaan</div><div class="text-3xl font-extrabold text-sky-300">${results.length}</div></div>
+      <div class="rounded-xl bg-slate-800 border border-slate-700 p-4"><div class="text-sm text-slate-400">Rata-rata nilai</div><div class="text-3xl font-extrabold text-violet-300">${average}</div></div>
+    </div>
+    ${loadError ? `<div class="text-rose-300 text-sm mb-3" role="alert">${esc(loadError)}</div>` : ''}
+    <div class="overflow-x-auto rounded-xl border border-slate-700">
+      <table class="w-full text-sm text-left"><thead class="bg-slate-800 text-slate-300"><tr>
+        <th class="px-3 py-2">No.</th><th class="px-3 py-2">Nama</th><th class="px-3 py-2">Kelas</th>
+        <th class="px-3 py-2">Nilai</th><th class="px-3 py-2">Benar</th><th class="px-3 py-2">Waktu</th><th class="px-3 py-2">Tanggal</th>
+      </tr></thead><tbody>${rows || `<tr><td colspan="7" class="px-3 py-6 text-center text-slate-400">Belum ada hasil kuis.</td></tr>`}</tbody></table>
+    </div>
+  </div>`;
+  $('leaveResults').onclick = showRoleSelection;
+}
+
+function showQuizResults(password, results) {
+  phase = 'recap'; teacherPassword = password; $('quizStatus').classList.add('hidden');
+  let latestResults = results;
+  let latestError = '';
+  renderQuizResults(results, '');
+  clearInterval(recapPoller);
+  recapPoller = setInterval(async () => {
+    if (phase !== 'recap') { clearInterval(recapPoller); recapPoller = null; return; }
+    try {
+      const updatedResults = await requestQuizBackend({ action: 'list', password: teacherPassword });
+      if (phase === 'recap') {
+        if (JSON.stringify(updatedResults) !== JSON.stringify(latestResults) || latestError) {
+          latestResults = updatedResults;
+          latestError = '';
+          renderQuizResults(latestResults, '');
+        }
+      }
+    } catch (error) {
+      const message = 'Pembaruan rekap gagal: ' + error.message;
+      if (phase === 'recap' && latestError !== message) {
+        latestError = message;
+        renderQuizResults(latestResults, latestError);
+      }
+    }
+  }, 5000);
 }
 
 /* ---------- peta petualangan ---------- */
@@ -229,7 +390,7 @@ async function lockIn(timeout) {
   renderStation();
 }
 /* ---------- hasil (otomatis setelah soal terakhir) ---------- */
-function finish() {
+async function finish() {
   stopTimer(); phase = 'result'; setLock(false);
   
   // --- MUSIK BERHENTI OTOMATIS SAAT KUIS SELESAI ---
@@ -241,6 +402,8 @@ function finish() {
 
   const benar = ans.filter(a => a && a.ok).length, nilai = Math.round(benar / TOTAL * 100);
   const sec = Math.round((Date.now() - startTs) / 1000), mm = Math.floor(sec / 60), ss = String(sec % 60).padStart(2, '0');
+  $('stage').innerHTML = `<div class="text-center py-8"><div class="font-bold">Menyimpan hasil kuis...</div></div>`;
+  const saveError = await saveQuizResult({ nama: player.nama, kelas: player.kelas, nilai, benar, waktu: sec });
   const stars = nilai >= 80 ? 3 : nilai >= 60 ? 2 : nilai >= 40 ? 1 : 0;
   const gelar = nilai >= 90 ? 'Penjelajah Legendaris' : nilai >= 70 ? 'Petualang Hebat' : nilai >= 50 ? 'Petualang Muda' : 'Calon Petualang';
   const review = deck.map((Q, i) => {
@@ -271,8 +434,9 @@ function finish() {
     <div class="mt-3 text-slate-400 text-sm">Nilai Akhir</div>
     <div class="text-6xl font-extrabold text-sky-300">${nilai}</div>
     <div class="text-sm text-slate-300 mb-3">${nilai >= 80 ? 'Sangat Baik' : nilai >= 60 ? 'Baik' : nilai >= 40 ? 'Cukup' : 'Perlu Belajar Lagi'}</div>
+    ${saveError ? `<div class="text-rose-300 text-sm mb-3" role="alert">${esc(saveError)}</div>` : ''}
     <details class="max-w-xl mx-auto text-left mb-4"><summary class="cursor-pointer text-sky-300 font-semibold text-center mb-2"><i class="fa-solid fa-list-check mr-1"></i>Lihat pembahasan</summary><div class="space-y-2 mt-2">${review}</div></details>
     <button id="again" class="px-5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-amber-400 text-slate-900 font-bold"><i class="fa-solid fa-rotate-right mr-1"></i>Kembali ke Awal</button></div>`;
-  $('again').onclick = showIdentity;
+  $('again').onclick = showRoleSelection;
   if (stars > 0) { snd('win'); confetti(80); } else snd('end');
 }
